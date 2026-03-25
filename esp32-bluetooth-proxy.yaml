@@ -1,0 +1,80 @@
+esphome:
+  name: esp32-bluetooth-proxy
+  friendly_name: ESP32 Bluetooth Proxy
+
+esp32:
+  # Target hardware is ESP32-DevKitC V4 (Dev kit with ESP32-WROOM-32D CPU)
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+# Use secrets for your "Mark&Patty-SmartHome" credentials
+wifi:
+  networks:
+    - ssid: !secret wifi_ssid
+      password: !secret wifi_password
+  
+  # Power saving: Disables WiFi sleep for better BT stability
+  power_save_mode: none
+
+# This is the "Magic" component that enables the proxy
+bluetooth_proxy:
+  active: true
+
+esp32_ble_tracker:
+  # Necessary for the proxy to function
+  scan_parameters:
+    interval: 1100ms
+    window: 1100ms
+    active: true
+  # Status LED Logic: Bluetooth Activity (Flicker on Packet)
+  on_ble_advertise:
+    then:
+      - light.turn_on: ble_activity_led
+      - delay: 100ms
+      - light.turn_off: ble_activity_led
+
+# Status LED Logic: Network Status (Heartbeat)
+interval:
+  - interval: 2s
+    then:
+      if:
+        condition:
+          wifi.connected:
+        then:
+          - light.turn_on: net_status_led
+        else:
+          # Blink if searching for Mark&Patty-SmartHome
+          - light.toggle: net_status_led
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+
+logger:
+  level: INFO # Debug can be chatty with BLE traffic
+
+# Define the outputs for the LEDs
+output:
+  - platform: gpio
+    pin: GPIO14
+    id: net_led_out
+  - platform: gpio
+    pin: GPIO12
+    id: ble_led_out
+
+# Create light entities so we can control them
+light:
+  - platform: status_led
+    name: "Proxy Status LED"
+    pin: GPIO2 # Standard onboard LED for most WROOM dev boards
+  - platform: binary
+    name: "Network Status LED"
+    output: net_led_out
+    id: net_status_led
+  - platform: binary
+    name: "BLE Activity LED"
+    output: ble_led_out
+    id: ble_activity_led

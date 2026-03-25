@@ -1,0 +1,83 @@
+esphome:
+  name: birch-tree-with-led-lights
+  friendly_name: Birch Tree with LED lights
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  framework:
+    type: esp-idf # C3's native USB behaves much better with ESP-IDF
+
+wifi:
+  1) WiFi Configuration
+  networks:
+    - ssid: "Mark&Patty-SmartHome"
+      password: "NotSoSecure57"
+
+  # 2) Fallback Hotspot Configuration ("Recovery" Mode)
+  ap:
+    ssid: "birch_tree_w_led"
+    password: "abc123!@#"
+    # Setting the custom IP address for the hotspot.  Default is http://192.168.4.1 
+    manual_ip:
+      static_ip: 10.0.0.1
+      gateway: 10.0.0.1
+      subnet: 255.255.255.0
+
+    # How long to wait for "IoTWiFi" before starting the hotspot
+    ap_timeout: 1min 
+
+# Mandatory for the Hotspot interface to work
+captive_portal:
+
+# 3) The Logger (Configured for XIAO C3 internal USB)
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+  level: DEBUG
+
+# API (Essential for Home Assistant)
+api:
+# un-comment the 2-lines below to use encryption
+#   encryption:
+#     key: "ReplaceThisWithA32CharSecretKey=="
+
+# 5) OTA (Allows wireless updates from the dashboard)
+ota:
+  - platform: esphome
+
+##################################################################################    
+# 1. Deep Sleep - This is CRITICAL for battery life.
+# The ESP32 will wake up, run for 20 seconds, then sleep for 1 hour.
+# deep_sleep:
+#   run_duration: 20s
+#   sleep_duration: 60min
+
+# 2. Battery Voltage Sensor (GPIO0)
+sensor:
+  - platform: adc
+    pin: GPIO2  # This is Pin-1 (A0/D0) on the XIAO C3
+    name: "Battery Voltage"
+    attenuation: 12db
+    filters:
+      # Multiply by voltage divider ratio.
+      # measured R1 = 220K, R2 = 270K, ratio = (220+270)/270 = 1.8148
+      - multiply: 1.8148
+      # Optional: Smooths out jitter from high-resistance dividers
+      - sliding_window_moving_average:
+          window_size: 10
+          send_every: 1
+    unit_of_measurement: "V"
+    accuracy_decimals: 2
+    update_interval: 5s
+
+# 3. Outout Control (GPIO10)
+# GPIO10 will be used to enable power
+switch:
+  - platform: gpio
+    name: "Power Relay"
+    pin: 
+      number: GPIO10
+      inverted: true
+    id: power_switch
+    # Optional: ensure the switch stays OFF after a power failure
+    restore_mode: ALWAYS_OFF

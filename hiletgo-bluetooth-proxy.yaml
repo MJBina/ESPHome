@@ -1,0 +1,110 @@
+esphome:
+  name: hiletgo-bluetooth-proxy
+  friendly_name: Hiletgo ESP32 Bluetooth Proxy  
+
+esp32:
+  # Target hardware is Hiletgo ESP32-WROOM-32 with 0.96" OLED WiFi Bluetooth
+  # http://www.hiletgo.com/ProductDetail/1997554.html
+  board: esp32dev
+  framework:
+    type: esp-idf  
+
+# Use secrets for your "Mark&Patty-SmartHome" credentials
+wifi:
+  networks:
+  - ssid: !secret wifi_ssid
+    password: !secret wifi_password
+ 
+  # Power saving: Disables WiFi sleep for better BT stability
+  power_save_mode: none  
+
+api:
+  encryption:
+    key: !secret api_encryption_key  
+  id: api_server
+
+ota:
+  - platform: esphome
+ 
+logger:
+  level: INFO # Debug can be chatty with BLE traffic  
+
+# BLUETOOTH PROXY ---------------
+# This is the "Magic" that enables the Proxy functionality
+bluetooth_proxy:
+  active: true
+
+esp32_ble_tracker:
+  # Necessary for the proxy to function
+  scan_parameters:
+    interval: 1100ms
+    window: 1000ms
+    active: true
+
+# STATUS LED --------------------
+light:
+  - platform: status_led
+    name: "Proxy Status LED"
+    pin:
+      number: GPIO2
+      inverted: true  # LED is active-low
+
+# OLED DISPLAY ------------------
+# Configure I2C for the OLED
+i2c:
+  sda: 5
+  scl: 4
+  scan: true  
+
+# Define the Display
+display:
+  - platform: ssd1306_i2c
+    model: "SSD1306 128x64"
+    address: 0x3C
+    reset_pin: 16
+    lambda: |-
+      // OLED Line-1: Application "Bluetooth Proxy"
+      it.print(0, 0, id(font_small), "Bluetooth Proxy");  
+
+      // OLED Line-2,3: 
+      if (!wifi::global_wifi_component->is_connected()) {
+        //  WiFi is NOT Connected
+        //  Line-2 = <MAC address>
+        it.printf(0, 20, id(font_small), "MAC: %s", get_mac_address().c_str());
+        it.printf(0, 40, id(font_small), "WiFi NOT Connected"); 
+      } else {
+        // WiFi is Connected
+        // Line-2 = <IP address>
+        if (id(wifi_ip_address).has_state()) {
+          it.printf(0, 20, id(font_small), "IP: %s", id(wifi_ip_address).state.c_str());
+        }
+        //  Line-3 = <Home Assistant Connection Status>
+        if (id(ha_connected).state) {
+          it.print(0, 40, id(font_small), "HA Connected");
+        } else {
+          it.print(0, 40, id(font_small), "HA Not Connected"); 
+        }
+      }
+
+
+# The font used by the display component
+font:
+  - file: "gfonts://Roboto"
+    id: font_small
+    size: 12
+
+binary_sensor:
+  - platform: status
+    name: "API Connection Status"
+    id: ha_connected
+
+# Helper to get IP address for the display
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      id: wifi_ip_address
+    mac_address:
+      name: "MAC Address"
+      id: wifi_mac_address
+
